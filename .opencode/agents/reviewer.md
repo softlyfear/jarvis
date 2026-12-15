@@ -1,5 +1,5 @@
 ---
-description: Independently review implementation, regressions, and verification evidence without editing files.
+description: Review implementation, regressions, and verification evidence when an independent check is useful; read-only.
 mode: subagent
 permissions:
   - action: "*"

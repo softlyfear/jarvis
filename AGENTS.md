@@ -221,24 +221,30 @@ workflow dispatch on `master` with `publish_prerelease` enabled.
 
 OpenCode starts new sessions with the project `orchestrator` primary agent.
 
-For completed behavior, integration, or check implementation, invoke the
-read-only `reviewer` subagent in `.opencode/agents/reviewer.md` after
-verification. If the delegation tool cannot select it, pass those instructions
-explicitly. Fix substantive findings and request review of the changed portion.
-Typographical/format-only edits do not require a reviewer.
+Implement directly and choose checks proportional to the change. Use the
+read-only `reviewer` subagent in `.opencode/agents/reviewer.md` when an
+independent check adds value for a complex or high-risk change, and review the
+changed portion after substantive fixes; routine or format-only changes may be
+self-reviewed. If the delegation tool cannot select the reviewer, pass the
+instructions explicitly or label the result as self-review.
 
-Multi-step requirements belong in `.agents/plans/` with IDs, observable outcomes,
-status, and evidence. `.agents/tools/check_evidence.py` validates manifests;
-the example is `.agents/plans/development-2026-10-05/requirements.json`.
-`verified` needs an artifact, SHA256, method, conclusion, `result: pass`, and
-`inputs` hashes; executable checks also need `exit_code: 0`. Independent review
-needs a different reviewer and JSON `verdict: approve`. Hardware evidence needs
-`provenance: observed`, `result: pass`, and `environment`; unavailable hardware
-stays `hardware_pending`. Completion check:
+Multi-step requirements can be tracked in `.agents/plans/` with observable
+outcomes, status, and evidence. `.agents/tools/check_evidence.py` validates
+manifests, for example `.agents/plans/development-2026-10-05/requirements.json`.
+Use manifests where multi-step/hardware/release work or an existing plan benefits
+from traceability; ordinary fixes do not need SHA-256 manifests, requirement IDs,
+or review JSON verdicts. When a manifest is used, `verified` needs an artifact,
+SHA256, method, conclusion, `result: pass`, and `inputs` hashes; executable checks
+also need `exit_code: 0`, and hardware evidence needs `provenance: observed`,
+`result: pass`, and `environment`, with unavailable hardware kept as
+`hardware_pending`. Validate with
 `python3 .agents/tools/check_evidence.py MANIFEST --require-complete`.
-Confirmed bugs become request/outcome scenarios under `.agents/scenarios/`,
-validated by `.agents/tools/check_scenarios.py`; fixtures validate the mechanism,
-not an unfixed historical behavior.
+
+For Windows, GPU, STT/TTS, installer, and other hardware-dependent work, record
+the actual observed verification and keep fixtures or Linux checks distinct from
+real Windows/GPU results. Confirmed bugs become request/outcome scenarios under
+`.agents/scenarios/`, validated by `.agents/tools/check_scenarios.py`; fixtures
+validate the mechanism, not an unfixed historical behavior.
 
 | Task | Canonical skill |
 |---|---|
