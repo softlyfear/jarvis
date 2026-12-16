@@ -457,7 +457,7 @@ pub fn seconds_until(now: NaiveDateTime, hour: u32, minute: u32) -> u64 {
     (target - now).num_seconds().max(1) as u64
 }
 
-const LABEL_FILLERS: &[&str] = &["мне", "что", "чтобы", "о", "об", "про", "том", "нужно", "надо", "пожалуйста", "завтра"];
+const LABEL_FILLERS: &[&str] = &["мне", "что", "чтобы", "о", "об", "про", "том", "нужно", "надо", "пожалуйста"];
 
 fn label_after(t: &[String], end: usize) -> String {
     let rest = &t[end.min(t.len())..];
@@ -489,9 +489,15 @@ pub fn parse_request(kind: Kind, phrase: &str, now: NaiveDateTime) -> Result<(u6
     let t = tokens(phrase);
     let clock_t = clock_tokens(phrase);
     let by_duration = find_duration(&t).map(|(secs, _, end)| (secs, end, false));
-    // "напомни завтра в 9": tomorrow even when 9:00 is still ahead today
-    let tomorrow = t.iter().any(|w| w == "завтра");
-    let by_clock = find_clock_time(&clock_t).map(|(h, m, _, end)| {
+    let clock = find_clock_time(&clock_t);
+    // Only the scheduling clause can override the clock, not the reminder body.
+    let prefix_end = clock.map_or(clock_t.len(), |(_, _, start, _)| start);
+    let by_clock = clock.map(|(h, m, _, mut end)| {
+        let trailing_tomorrow = clock_t.get(end).is_some_and(|w| w == "завтра");
+        let tomorrow = trailing_tomorrow || clock_t[..end].iter().any(|w| w == "завтра");
+        if trailing_tomorrow {
+            end += 1;
+        }
         let mut secs = seconds_until(now, h, m);
         let today_left = (now.date().succ_opt().expect("date").and_hms_opt(0, 0, 0).expect("midnight") - now).num_seconds() as u64;
         if tomorrow && secs < today_left {
@@ -504,7 +510,7 @@ pub fn parse_request(kind: Kind, phrase: &str, now: NaiveDateTime) -> Result<(u6
         Kind::Alarm => by_clock.or(by_duration),
         // "через ..." is a duration, "в ..." a clock time
         Kind::Reminder => {
-            if t.iter().any(|w| w == "через") {
+            if clock_t[..prefix_end].iter().any(|w| w == "через") {
                 by_duration.or(by_clock)
             } else {
                 by_clock.or(by_duration)
@@ -874,6 +880,22 @@ mod tests {
             parse_request(Kind::Reminder, "напомни через пять минут часики забрать из ремонта", now),
             Ok((300, "часики забрать из ремонта".into()))
         );
+    }
+
+    #[test]
+    fn reminder_body_cannot_reschedule_the_trigger() {
+        let now = at(8, 0);
+        for (request, label) in [
+            ("напомни в девять выйти через пять минут", "выйти через 5 минут"),
+            ("напомни в девять купить билеты на завтра", "купить билеты на завтра"),
+            ("напомни в 09:00 что завтра встреча", "завтра встреча"),
+        ] {
+            assert_eq!(parse_request(Kind::Reminder, request, now), Ok((3600, label.into())), "{request}");
+        }
+        assert_eq!(parse_request(Kind::Reminder, "напомни через час позвонить в 10", now),
+            Ok((3600, "позвонить в 10".into())));
+        assert_eq!(parse_request(Kind::Reminder, "напомни в девять завтра позвонить", now),
+            Ok((25 * 3600, "позвонить".into())));
     }
 
     #[test]

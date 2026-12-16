@@ -1,0 +1,22 @@
+{
+  "traces": [
+    {"schema_version":1,"case_id":"reminder-body","provenance":"fixture","events":[
+      {"type":"tool","name":"parse_request","arguments":{"now":"08:00","phrase":"напомни в девять выйти через пять минут"},"ok":true},
+      {"type":"observation","kind":"reminder_parsed","result":[3600,"выйти через 5 минут"]}]},
+    {"schema_version":1,"case_id":"export-secrets","provenance":"fixture","events":[
+      {"type":"tool","name":"stage_logs","arguments":{},"ok":true},
+      {"type":"observation","kind":"export_checked","result":{"unmasked_values":0,"raw_invalid_config":false}}]},
+    {"schema_version":1,"case_id":"release-rollback","provenance":"fixture","events":[
+      {"type":"tool","name":"is_newer","arguments":{"remote":"0.2.8","local":"0.2.9"},"ok":true},
+      {"type":"observation","kind":"upgrade_allowed","result":false}]},
+    {"schema_version":1,"case_id":"runtime-repair","provenance":"fixture","events":[
+      {"type":"tool","name":"Update-VoiceRuntime","arguments":{"marker_matches":true,"models_ok":false},"ok":false},
+      {"type":"observation","kind":"repair_checked","result":{"stt_checked":true,"success":false}}]},
+    {"schema_version":1,"case_id":"runtime-profile","provenance":"fixture","events":[
+      {"type":"tool","name":"Update-VoiceRuntime","arguments":{"profile_created_on_previous_run":true},"ok":true},
+      {"type":"observation","kind":"package_reinstalls","result":0}]},
+    {"schema_version":1,"case_id":"silent-runtime-error","provenance":"fixture","events":[
+      {"type":"tool","name":"JarvisSetup","arguments":{"silent":true,"voice_exit":1},"ok":false},
+      {"type":"observation","kind":"setup_exit","result":20}]}
+  ]
+}

@@ -1,3 +1,20 @@
+// Compare all components numerically, treating omitted trailing zeroes as equal.
+pub fn is_newer(remote: &str, local: &str) -> bool {
+    fn parse(version: &str) -> Option<Vec<u64>> {
+        let version = version.trim();
+        let mut parts = version.strip_prefix('v').unwrap_or(version).split('.')
+            .map(|part| {
+                if part.bytes().all(|b| b.is_ascii_digit()) { part.parse().ok() } else { None }
+            })
+            .collect::<Option<Vec<u64>>>()?;
+        while parts.last() == Some(&0) {
+            parts.pop();
+        }
+        Some(parts)
+    }
+    matches!((parse(remote), parse(local)), (Some(r), Some(l)) if r > l)
+}
+
 pub fn release_base_url() -> Result<String, String> {
     release_base_for(option_env!("JARVIS_UPDATE_REPOSITORY"))
         .ok_or_else(|| "в этой сборке не настроен репозиторий обновлений".into())
@@ -48,6 +65,15 @@ pub fn verify_sha256(path: &std::path::Path, expected: &str) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_valid_upgrade_can_replace_the_current_build() {
+        assert!(is_newer("v0.2.10", "0.2.9"));
+        for version in ["0.2.8", "0.2.9", "0.2.9.0", "1.bad", "1..0", "v", "1.18446744073709551616"] {
+            assert!(!is_newer(version, "0.2.9"), "{version}");
+        }
+        assert!(!is_newer("1.0", "invalid"));
+    }
+
     #[test]
     fn only_repository_release_installers_are_allowed() {
         let base = release_base_for(Some("example/voice-assistant")).unwrap();

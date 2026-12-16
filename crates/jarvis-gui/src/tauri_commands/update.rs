@@ -6,7 +6,10 @@ use std::io::{Read, Write};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use jarvis_core::update_policy::is_newer;
 use serde::{Deserialize, Serialize};
+
+mod installer;
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct RemoteVersion {
@@ -27,19 +30,6 @@ pub struct UpdateInfo {
 
 fn current_version() -> String {
     jarvis_core::config::APP_VERSION.unwrap_or("0.0.0").to_string()
-}
-
-// "0.2.14" > "0.2.9"; non-numeric parts count as 0
-pub fn is_newer(remote: &str, local: &str) -> bool {
-    let parse = |v: &str| -> Vec<u64> { v.trim().trim_start_matches('v').split('.').map(|p| p.parse().unwrap_or(0)).collect() };
-    let (r, l) = (parse(remote), parse(local));
-    for i in 0..r.len().max(l.len()) {
-        let (a, b) = (r.get(i).copied().unwrap_or(0), l.get(i).copied().unwrap_or(0));
-        if a != b {
-            return a > b;
-        }
-    }
-    false
 }
 
 fn client() -> Result<reqwest::blocking::Client, String> {
@@ -89,6 +79,14 @@ static STATUS: Mutex<Option<UpdateStatus>> = Mutex::new(None);
 fn set_status(f: impl FnOnce(&mut UpdateStatus)) {
     let mut s = STATUS.lock().unwrap_or_else(|e| e.into_inner());
     f(s.get_or_insert_with(|| UpdateStatus { phase: "idle".into(), ..Default::default() }));
+}
+
+fn fail_update(error: String) {
+    warn!("Update failed: {}", error);
+    set_status(|s| {
+        s.phase = "failed".into();
+        s.error = error;
+    });
 }
 
 #[tauri::command]
@@ -148,11 +146,7 @@ pub fn install_update() -> Result<(), String> {
     }
     std::thread::spawn(|| {
         if let Err(e) = download_and_run() {
-            warn!("Update failed: {}", e);
-            set_status(|s| {
-                s.phase = "failed".into();
-                s.error = e;
-            });
+            fail_update(e);
         }
     });
     Ok(())
@@ -165,6 +159,10 @@ fn require_installer_digest(remote: &RemoteVersion) -> Result<&str, String> {
 fn download_and_run() -> Result<(), String> {
     let remote = fetch_remote()?;
     set_status(|s| s.version = remote.version.clone());
+    // The mutable latest release may have changed since check_update.
+    if !is_newer(&remote.version, &current_version()) {
+        return Err("новая версия недоступна; проверьте обновления ещё раз".into());
+    }
     if !jarvis_core::update_policy::valid_setup_url(&remote.setup) {
         return Err("неожиданный адрес установщика".into());
     }
@@ -206,7 +204,10 @@ fn download_and_run() -> Result<(), String> {
         .spawn()
         .map_err(|e| format!("не удалось запустить установщик: {}", e))?;
     // Keep the installer until it exits; failed downloads clean up automatically.
-    std::thread::spawn(move || { let _ = child.wait(); drop(temp); });
+    std::thread::spawn(move || {
+        installer::report_failure(child.wait(), fail_update);
+        drop(temp);
+    });
     Ok(())
 }
 

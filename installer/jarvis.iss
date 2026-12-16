@@ -97,6 +97,7 @@ var
   GpuLabel: TNewStaticText;
   VoicePage: TOutputMarqueeProgressWizardPage;
   VoiceStep: String;
+  SilentVoiceFailed: Boolean;
   VoiceLines: TArrayOfString;
 
 // the display adapter the voice server will use: NVIDIA, then a Radeon card, then any AMD/Intel GPU
@@ -372,11 +373,21 @@ begin
   if (not Ok) or (Code <> 0) then
   begin
     Log('Voice setup failed, exit code ' + IntToStr(Code) + '; see ' + LogName);
-    if not WizardSilent then
+    if WizardSilent then
+      SilentVoiceFailed := True
+    else
       MsgBox('Установка распознавания и голоса не завершилась (код ' + IntToStr(Code) + ').' + #13#10 +
       'Джарвис работает и без неё. Подробности — ' + LogName + ' в папке настроек (кнопка «Собрать логи»).' + #13#10 +
       'Повторить: ' + ExpandConstant('{app}\tools\voice-server\setup.bat'), mbError, MB_OK);
   end;
+end;
+
+// Report partial success to silent callers after [Run] has restarted the applications.
+function GetCustomSetupExitCode(): Integer;
+begin
+  Result := 0;
+  if SilentVoiceFailed then
+    Result := 20;
 end;
 
 // settings, the gateway key and logs (%APPDATA%) and the window's WebView data (%LOCALAPPDATA%)

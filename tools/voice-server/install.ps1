@@ -142,11 +142,17 @@ function Install-VoicePackages {
 
 }
 
-function Download-VoiceModels {
-    Step "Скачивание моделей распознавания и Jarvis New ($script:TtsEngine)"
+function Download-VoiceModels([switch]$SttOnly) {
+    $options = @("--download-only", "--tts-engine", $script:TtsEngine)
+    if ($SttOnly) {
+        Step "Проверка модели распознавания GigaAM"
+        $options += "--no-tts"
+    } else {
+        Step "Скачивание моделей распознавания и Jarvis New ($script:TtsEngine)"
+    }
     Push-Location $script:here
     try {
-        & $script:py -u server.py --download-only --tts-engine $script:TtsEngine | Out-Host
+        & $script:py -u server.py @options | Out-Host
         return ($LASTEXITCODE -eq 0)
     } finally { Pop-Location }
 }
@@ -161,7 +167,11 @@ function Remove-RetiredVoice {
 function Update-VoiceRuntime {
     $fingerprint = Runtime-Fingerprint
     if ((Test-Path $script:runtimeMarker) -and
-        (Get-Content $script:runtimeMarker -Raw).Trim() -eq $fingerprint) {
+        ([string](Get-Content $script:runtimeMarker -Raw)).Trim() -eq $fingerprint) {
+        # A package fingerprint cannot attest to model files. Reuse the server's pinned hashes and repair path.
+        if (-not $script:SkipModels -and -not (Download-VoiceModels -SttOnly)) {
+            throw "не удалось восстановить модель распознавания GigaAM"
+        }
         Set-Content -LiteralPath $script:engineFile -Value $script:TtsEngine -Encoding ascii
         Remove-RetiredVoice
         Step "Голосовой сервер уже обновлён"
@@ -176,7 +186,8 @@ function Update-VoiceRuntime {
     # Never mark an incomplete model download as a successful upgrade.
     if (-not $script:SkipModels) {
         New-Item -ItemType Directory -Force (Split-Path $script:runtimeMarker) | Out-Null
-        Set-Content -LiteralPath $script:runtimeMarker -Value $fingerprint -Encoding ascii
+        # A legacy install may have gained gpu-profile.json during package installation.
+        Set-Content -LiteralPath $script:runtimeMarker -Value (Runtime-Fingerprint) -Encoding ascii
     }
 }
 

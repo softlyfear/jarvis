@@ -13,6 +13,9 @@ CASES = ROOT / ".agents/scenarios/cases.json"
 
 def observation_ok(event, case, trace):
     kind = event.get("kind")
+    if "expected_result" in case:
+        # Compare JSON types too: False == 0 in Python, but not in an exit-code trace.
+        return "result" in event and json.dumps(event["result"], sort_keys=True) == json.dumps(case["expected_result"], sort_keys=True)
     if kind in ("file_saved", "file_opened"):
         inputs = trace.get("inputs", {})
         desktop = inputs.get("desktop_dir", "") if isinstance(inputs, dict) else ""

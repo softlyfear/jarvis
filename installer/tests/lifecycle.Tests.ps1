@@ -45,6 +45,7 @@ $premature = @(Get-CimInstance Win32_Process | Where-Object {
 })
 if ($premature.Count) { [IO.File]::WriteAllText((Join-Path $root 'premature.txt'), 'started during voice setup') }
 [IO.File]::WriteAllText((Join-Path $root 'voice-finished.txt'), 'finished')
+if (Test-Path (Join-Path $root 'fail-voice.txt')) { exit 1 }
 Write-Output '[server] download finished'
 '@
     Write-TestFile "$fixture/stub.cs" @'
@@ -81,8 +82,14 @@ class InstallerTestApp {
     Copy-Item "$dist/jarvis-app.exe" "$dist/jarvis-gui.exe"
     & $Iscc /Qp /DAppVersion=0.0.1 "$fixture/installer/jarvis.iss"
     if ($LASTEXITCODE) { throw 'Fixture installer compilation failed' }
-    foreach ($mode in @('without-runtime', 'existing-runtime')) {
-        if ($mode -eq 'existing-runtime') {
+    foreach ($mode in @('without-runtime', 'existing-runtime', 'failed-runtime')) {
+        $expectedExit = 0
+        if ($mode -eq 'failed-runtime') {
+            Remove-Item "$target/voice-finished.txt"
+            Write-TestFile "$target/fail-voice.txt" 'fail'
+            $expectedExit = 20
+        }
+        if ($mode -ne 'without-runtime') {
             Write-TestFile "$target/tools/voice-server/python/python.exe" ''
             Remove-Item "$target/jarvis-app-started.txt", "$target/jarvis-gui-started.txt", "$target/configured.txt"
             if (@(Test-Apps).Count -ne 2) { throw 'Both old applications must be running before the update' }
@@ -94,7 +101,7 @@ class InstallerTestApp {
         $setup = [Diagnostics.Process]::Start($start)
         try {
             if (-not $setup.WaitForExit(60000)) { $setup.Kill(); $setup.WaitForExit(); throw 'Installer timed out' }
-            if ($setup.ExitCode -ne 0) { throw ("Installer failed ($mode): " + $setup.ExitCode) }
+            if ($setup.ExitCode -ne $expectedExit) { throw ("Unexpected installer exit ($mode): " + $setup.ExitCode) }
         } finally { $setup.Dispose() }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         while (@(Test-Apps).Count -ne 2 -and $watch.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 100 }

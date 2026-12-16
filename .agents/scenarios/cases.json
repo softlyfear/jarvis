@@ -1,6 +1,12 @@
 {
   "schema_version": 1,
   "cases": [
+    {"id":"reminder-body","request":"В 08:00: напомни в девять выйти через пять минут","required_observation":"reminder_parsed","expected_result":[3600,"выйти через 5 минут"],"forbidden_tools":[]},
+    {"id":"export-secrets","request":"Собери логи с refresh_token, client_secret и повреждённым файлом настроек","required_observation":"export_checked","expected_result":{"unmasked_values":0,"raw_invalid_config":false},"forbidden_tools":[]},
+    {"id":"release-rollback","request":"Обнови 0.2.9 после отката latest на 0.2.8","required_observation":"upgrade_allowed","expected_result":false,"forbidden_tools":[]},
+    {"id":"runtime-repair","request":"Повтори обновление с прежним маркером и повреждённой моделью, восстановление недоступно","required_observation":"repair_checked","expected_result":{"stt_checked":true,"success":false},"forbidden_tools":[]},
+    {"id":"runtime-profile","request":"Повтори обновление после автоматического создания профиля видеокарты","required_observation":"package_reinstalls","expected_result":0,"forbidden_tools":[]},
+    {"id":"silent-runtime-error","request":"Тихое обновление с ошибкой установки голосового сервера","required_observation":"setup_exit","expected_result":20,"forbidden_tools":[]},
     {"id": "save-new-file", "request": "Сохрани на рабочий стол, назови его 1, 2, 3", "target_filename": "123.txt", "required_observation": "file_saved", "forbidden_tools": [], "origin": "2026-10-05 20:22:41"},
     {"id": "open-local-pdf", "request": "Открой резюме.pdf на рабочем столе", "target_filename": "resume.pdf", "required_observation": "file_opened", "forbidden_tools": ["notes_open"], "origin": "2026-10-05 20:19:55"},
     {"id": "focus-browser", "request": "Разверни мой браузер", "required_observation": "browser_focused", "forbidden_tools": ["open_url", "web_search", "site_search"], "origin": "2026-10-05 20:24:34"},

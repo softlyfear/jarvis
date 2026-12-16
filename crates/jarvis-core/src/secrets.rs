@@ -20,7 +20,10 @@ impl SecretRedactor {
         match value {
             serde_json::Value::Object(values) => for (key, value) in values {
                 let key = key.to_ascii_lowercase();
-                let secret = sensitive || matches!(key.as_str(), "keys" | "key" | "token" | "access_token" | "accesstoken" | "refreshtoken" | "secret" | "clientsecret" | "password" | "apikey" | "authorization" | "headers" | "env") || key.starts_with("api_key") || key.ends_with("_key");
+                let secret = sensitive || matches!(key.as_str(),
+                    "keys" | "key" | "token" | "access_token" | "accesstoken" | "refresh_token" | "refreshtoken"
+                    | "secret" | "client_secret" | "clientsecret" | "password" | "apikey" | "authorization" | "headers" | "env"
+                ) || key.starts_with("api_key") || key.ends_with("_key");
                 self.collect(value, secret);
             },
             serde_json::Value::Array(values) => for value in values { self.collect(value, sensitive); },
@@ -51,6 +54,13 @@ mod tests {
         assert_eq!(output, "[скрыто] [скрыто] [скрыто] jarvis");
         assert!(redactor.add_config("keys = ['broken-secret'").is_err());
     }
+    #[test]
+    fn snake_case_provider_credentials_are_redacted() {
+        let mut redactor = SecretRedactor::default();
+        redactor.add_config("refresh_token = 'renew-value'\nclient_secret = 'client-value'").unwrap();
+        assert_eq!(redactor.redact("renew-value client-value"), "[скрыто] [скрыто]");
+    }
+
     #[test]
     fn camel_case_credentials_and_auth_headers_are_redacted() {
         let mut redactor = SecretRedactor::default();

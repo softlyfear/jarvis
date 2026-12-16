@@ -30,8 +30,8 @@ function Pip([string[]]$PipArgs) {
     $script:pipCalls += ,$PipArgs
     return ($PipArgs[0] -ne $script:failPackage)
 }
-function Download-VoiceModels {
-    $script:downloadCalls++
+function Download-VoiceModels([switch]$SttOnly) {
+    if ($SttOnly) { $script:sttChecks++ } else { $script:downloadCalls++ }
     return $script:modelsOk
 }
 function Assert($condition, $message) { if (-not $condition) { throw $message } }
@@ -56,8 +56,17 @@ try {
     Assert ($pipCalls.Count -eq 3 -and $downloadCalls -eq 1) 'An old install must get runtime packages and models'
     Assert (($pipCalls[2] -join ' ') -eq 'f5-tts==1.1.22 --no-deps') 'F5 must not replace the installed torch build'
     Assert ((Get-Content $runtimeMarker -Raw).Trim() -eq (Runtime-Fingerprint)) 'Successful upgrade needs a marker'
+    $script:sttChecks = 0
     Update-VoiceRuntime
-    Assert ($pipCalls.Count -eq 3 -and $downloadCalls -eq 1) 'An unchanged runtime must not download again'
+    Assert ($pipCalls.Count -eq 3 -and $downloadCalls -eq 1 -and $sttChecks -eq 1) 'An unchanged runtime must only check STT'
+    $script:modelsOk = $false
+    $failed = $false
+    try { Update-VoiceRuntime } catch { $failed = $true }
+    Assert ($failed -and $sttChecks -eq 2) 'A marker cannot hide a failed STT repair'
+    $script:SkipModels = $true
+    Update-VoiceRuntime
+    Assert ($sttChecks -eq 2) 'SkipModels must also skip repairs'
+    $script:SkipModels = $false
 
     Set-Content (Join-Path $here 'server.py') 'server-v2'
     Set-Content (Join-Path $here 'nano.py') 'pending migration'
@@ -107,6 +116,16 @@ try {
     Set-Content (Join-Path $here 'nano.py') 'leftover'
     Update-VoiceRuntime
     Assert ($pipCalls.Count -eq $beforePip -and -not (Test-Path (Join-Path $here 'nano.py'))) 'No-op upgrade must still clean retired files'
+    Remove-Item (Join-Path $here 'gpu-profile.json')
+    $script:py = {
+        Set-Content (Join-Path $script:here 'gpu-profile.json') '{"profile":"cpu"}'
+        $script:LASTEXITCODE = 0
+    }
+    Update-VoiceRuntime
+    Assert ((Get-Content $runtimeMarker -Raw).Trim() -eq (Runtime-Fingerprint)) 'Fingerprint must include a newly detected profile'
+    $beforePip = $pipCalls.Count
+    Update-VoiceRuntime
+    Assert ($pipCalls.Count -eq $beforePip) 'The next update must reuse the newly detected profile'
     'OK: F5 default, Nano migration and cleanup, CUDA/ROCm, CPU/Vulkan recognition, retry and no-op'
 
 } finally {
